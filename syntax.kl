@@ -57,3 +57,7 @@ type Stmt
   | WhileStmt Expr Stmt // Cond Loop 
   | BlockStmt [Stmt] // Many Expressions about
   | ExprStmt Expr;
+
+type Result a e
+  = Ok a
+  | Err e;

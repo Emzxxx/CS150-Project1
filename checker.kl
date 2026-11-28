@@ -1,22 +1,27 @@
 include "syntax.kl";
 
+type Binding = Binding String Type;
+
 type TypeEnv 
-  = TypeEnv [[(String, Type)]];
+  = TypeEnv [[Binding]];
 
 type TypeError 
-  = TypeError String
+  = TypeError String;
 
+// global scope
 let emptyEnv: TypeEnv =
   TypeEnv [[]];
 
 // 3A
 
+// enter a new scope
 let pushScope (env: TypeEnv): TypeEnv =
   match env {
     TypeEnv scopes =>
       TypeEnv ([] :: scopes);
   };
 
+// exit the current scope
 let popScope (env: TypeEnv): TypeEnv =
   match env {
     TypeEnv scopes =>
@@ -26,17 +31,19 @@ let popScope (env: TypeEnv): TypeEnv =
       };
   };
 
-let lookupLocal (name: String) (scope: [(String, Type)]): Option Type =
+// search the current scope
+letrec lookupLocal (name: String) (scope: [Binding]): Option Type =
   match scope {
     [] => None;
-    (key, typ) :: rest =>
+    Binding key typ :: rest =>
       if key == name then
         Some typ
       else
         lookupLocal name rest;
   };
 
-let lookupScopes (name: String) (scopes: [(String, Type)]): Option Type =
+// search all scopes
+letrec lookupScopes (name: String) (scopes: [[Binding]]): Option Type =
   match scopes {
     [] => None;
     scope :: rest =>
@@ -46,12 +53,14 @@ let lookupScopes (name: String) (scopes: [(String, Type)]): Option Type =
       };
   };
 
+// lookup a var's type
 let lookupType (name: String) (env: TypeEnv): Option Type =
   match env {
     TypeEnv scopes =>
       lookupScopes name scopes;
   };
 
+// insert a var binding
 let insertType (name: String) (typ: Type) (env: TypeEnv): Result TypeEnv TypeError = 
   match env {
     TypeEnv scopes =>
@@ -63,8 +72,149 @@ let insertType (name: String) (typ: Type) (env: TypeEnv): Result TypeEnv TypeErr
             Some _ =>
               Err (TypeError "Duplicate");
             None =>
-              Ok (TypeEnv (((name, typ) :: scope) :: rest))l
+              Ok (TypeEnv ((Binding name typ :: scope) :: rest));
           
           };
       };
   };
+
+// propagate Result errors
+let bindResult (result: Result a TypeError) (next: a -> Result b TypeError): Result b TypeError = 
+  match result {
+    Ok value => next value;
+    Err error => Err error;
+  };
+
+// count list elements
+letrec listLength (xs: [a]): Int = 
+  match xs {
+    [] => 0;
+    _ :: rest => 1 + listLength rest;
+  };
+
+// find a record type field
+letrec findTypeField (name: String) (fields: [TypeField]): Option Type =
+  match fields {
+    [] => None;
+    TypeField fieldName typ :: rest =>
+      if name == fieldName then
+        Some typ
+      else 
+        findTypeField name rest;
+  };
+
+// compare two types
+letrec sameType (a: Type) (b: Type): Bool = 
+  letrec compareTypes (xs: [Type]) (ys: [Type]): Bool =
+    match xs {
+      [] =>
+        match ys {
+          [] => true;
+          _ => false;
+        };
+
+      x :: xRest =>
+        match ys {
+          [] => false;
+          y :: yRest =>
+            sameType x y && compareTypes xRest yRest;
+        };
+    }
+  in
+  letrec compareFields (xs: [TypeField]) (ys: [TypeField]): Bool =
+    match xs {
+      [] => true;
+      TypeField name typ :: rest =>
+        match findTypeField name ys {
+          None => false;
+          Some typ_ =>
+            sameType typ typ_ && compareFields rest ys;
+        };
+    }
+  in
+  match a {
+    NumberType =>
+      match b {
+        NumberType => true;
+        _ => false;
+      };
+
+    BoolType =>
+      match b {
+        BoolType => true;
+        _ => false;
+      };
+
+    StringType =>
+      match b {
+        StringType => true;
+        _ => false;
+      };
+
+    NullType =>
+      match b {
+        NullType => true;
+        _ => false;
+      };
+
+    FuncType args ret =>
+      match b {
+        FuncType args_ ret_ =>
+          compareTypes args args_ && sameType ret ret_;
+        _ => false;
+      };
+
+    RecordType fields =>
+      match b {
+        RecordType fields_ =>
+          listLength fields == listLength fields_ && compareFields fields fields_;
+        _ => false;
+      };      
+  };
+
+// Check if a name exists
+letrec containsName (name: String) (names: [String]): Bool =
+  match names {
+    [] => false;
+    x :: rest =>
+      if x == name then
+        true
+      else 
+        containsName name rest;
+  };
+
+// check if type annoations is well-formed
+letrec validateType (typ: Type): Result Unit TypeError =
+  letrec validateTypes (types: [Type]): Result Unit TypeError =
+    match types {
+      [] => Ok unit;
+
+      first :: rest =>
+        bindResult (validateType first) (fn _ => validateTypes rest);
+    }
+  in
+  letrec validateFields (fields: [TypeField]) (seen: [String]): Result Unit TypeError =
+    match fields {
+      [] => Ok unit;
+      TypeField name typ :: rest =>
+        if containsName name seen then
+          Err (TypeError "Duplicate")
+        else
+          bindResult (validateType typ) (fn _ => validateFields rest (name :: seen));
+    }
+  in
+  match typ {
+    NumberType => Ok unit;
+    BoolType => Ok unit;
+    StringType => Ok unit;
+    NullType => Ok unit;
+
+    FuncType args ret =>
+      bindResult (validateTypes args) (fn _ => validateType ret);
+
+    RecordType fields =>
+      validateFields fields [];
+  };
+  
+let main: IO Unit =
+    outputLnIO "Checker compiled successfully";
