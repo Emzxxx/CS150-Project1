@@ -35,7 +35,7 @@ type RecordField
   = RecordField String Expr;
 
 type Program
-  = Program [Stmt]
+  = Program [Stmt];
 
 type Expr 
   = NumberExpr Float 
