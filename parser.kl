@@ -1,0 +1,148 @@
+#===== Parser Types =====
+type ParseResult t  
+  = Parsed t String 
+  | Failed;
+
+type Parser t = 
+  Parser (String -> ParseResult t);
+
+
+#=====| Basic Fundamental and Monadic Functions |=====
+# Parser a -> String -> ParseResult a
+let parse parser inp =
+  match parser {
+    Parser f => f inp;
+  };
+  
+# pureP :: a -> Parser a
+let pureP x = Parser (fn inp => Parsed x inp);
+
+# failP :: Parser a
+let failP = Parser (fn _ => Failed);
+  
+# mapP :: (a -> b) -> Parser a -> Parser b
+# Transform a parser's primary result
+let mapP f orig = Parser (fn inp =>
+  match parse orig inp {
+    Failed =>
+      Failed;
+ 
+    Parsed x rest =>
+      Parsed (f x) rest;
+  });
+
+# applyP :: Parser (a -> b) -> Parser a -> Parser b
+# Sequence predetermined parsers
+let applyP parser1 parser2 = Parser (fn inp =>
+  match parse parser1 inp {
+    Failed =>
+      Failed;
+ 
+    Parsed f rest =>
+      parse (mapP f parser2) rest;
+  });
+
+
+# bind :: Parser a -> (a -> Parser b) -> Parser b
+# Select next parser using an earlier result
+let bindP parser1 cont = Parser (fn inp =>
+  match parse parser1 inp {
+    Failed =>
+      Failed;
+ 
+    Parsed result rest =>
+      # `cont result` gives `parser2`
+      parse (cont result) rest;
+  });
+
+#=====| Basic Unit Parsers |=====
+
+# Fundamental Consuming Parser
+# item :: Parser String
+# Get the first item of the input
+let item = Parser (fn inp =>
+  if str_len inp == 0 then
+    Failed
+  else
+    Parsed
+      (str_at inp 0)
+      (str_slice inp 1 (str_len inp)));
+
+#=====| Combinator Parsers |=====
+# orP :: Parser a -> Parser a -> Parser a
+# Choosing an alternative parsers on failure
+let orP parser1 parser2 = Parser (fn inp =>
+  match parse parser1 inp {
+    Failed =>
+      parse parser2 inp;
+ 
+    Parsed x rest =>
+      Parsed x rest;
+  });
+
+#=====| Recognizing Identifiers |======
+
+#====|| Recognizing Identifiers: Helper Functions ||=====
+# satisfies :: (String -> Bool) -> Parser String
+# Checks if the input is the same as the predetermined string
+let satisfies pred = do (bindP) {
+  let! c = item;
+ 
+  if pred c then
+    pureP c
+  else
+    failP
+};
+
+# manyP :: Parser a -> Parser [a]
+# Zero or More ; p must consume input on every success
+letrec manyP p = Parser (fn input =>
+  match parse p input {
+    Failed =>
+      Parsed [] input;
+ 
+    Parsed x rest =>
+      parse (mapP (fn xs => x :: xs)
+                  (manyP p)) rest;
+  });
+
+# someP :: Parser a -> Parser [a]
+# One or more
+let someP p = do (bindP) {
+  let! x = p;
+  let! xs = manyP p;
+  pureP (x :: xs)
+};
+
+#====|| Recognizing Identifiers: Parsing Identifiers ||=====
+#===||| Parsing Identifiers: Character and Strings |||====
+# If the input's start (char/string/digit) is equal to the predetermined string
+let char wanted =  #checks against a character
+    satisfies (fn c => c == wanted);
+letrec exact s =   #checks against a string
+  if str_len s == 0 then
+    pureP ""
+  else do (bindP) {
+    char (str_at s 0);
+    exact (str_slice s 1 (str_len s));
+    pureP s
+  };
+
+#===||| Parsing Identifiers: Number Literal |||====
+let digit = satisfies (fn c =>  #checks against a digit
+  str_ord c >= 48 && str_ord c <= 57); #range of ACSII for numbers
+# digitsValue :: Int -> [String] -> Int
+# Accumulate String List of Digits into Integer
+letrec digitsValue acc digits =
+  match digits {
+    [] => acc;
+    c :: rest =>
+      digitsValue (10 * acc + str_ord c - str_ord "0") rest;
+  };
+# Parser Int
+# Convert Digits into Integer
+let int = 
+  mapP (digitsValue 0) (someP digit);
+
+
+let main: IO Unit = outputLnIO "works";
