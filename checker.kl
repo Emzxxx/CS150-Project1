@@ -215,6 +215,48 @@ letrec validateType (typ: Type): Result Unit TypeError =
     RecordType fields =>
       validateFields fields [];
   };
+
+// check expr type
+letrec checkExpr (expr: Expr) (env: TypeEnv): Result Type TypeError = 
+  match expr {
+    NumberExpr _ =>
+      Ok NumberType;
+
+    StringExpr _ =>
+      Ok StringType;
+
+    BoolExpr _ =>
+      Ok BoolType;
+
+    NullExpr _ =>
+      Ok NullType;
+
+    VarExpr name =>
+      match lookupType name env {
+        Some typ =>
+          Ok typ;
+
+        None =>
+          Error (TypeError "Unbound var");
+      }
+
+    AssignExpr name value =>
+     match lookupType name env {
+        Some dectyp =>
+          bindResult (checkExpr value env) (fn typ =>
+            if sameType dectyp typ then
+              Ok dectyp
+            else
+              Err (TypeError "Assignment typ mismatch"));
+        None =>
+          Error (TypeError "Assignment to unbound var");
+   
+      };
+
+    _ =>
+      Err (TypeError "Unsupported");
+  };
+
   
 let main: IO Unit =
     outputLnIO "Checker compiled successfully";
