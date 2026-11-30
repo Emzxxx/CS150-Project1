@@ -216,6 +216,8 @@ letrec validateType (typ: Type): Result Unit TypeError =
       validateFields fields [];
   };
 
+// 3b
+
 // check expr type
 letrec checkExpr (expr: Expr) (env: TypeEnv): Result Type TypeError = 
   match expr {
@@ -252,11 +254,120 @@ letrec checkExpr (expr: Expr) (env: TypeEnv): Result Type TypeError =
           Error (TypeError "Assignment to unbound var");
    
       };
+      
+    UnaryExpr op operand =>
+      bindResult (checkExpr operand env) (fn typ =>
+        checkUnary op typ);
 
+    BinExpr op left right =>
+      bindResult (checkExpr left env) (fn leftType =>
+        bindResult (checkExpr right env) (fn rightType =>
+          checkBinary op leftType rightType));
     _ =>
       Err (TypeError "Unsupported");
   };
 
+// 3c
+
+// check unary operator types
+let checkUnary (op: UnaryOp) (typ: Type): Result Type TypeError = 
+  match op {
+    NegateOp =>
+      if sameType typ NumberType then
+        Ok NumberType
+      else
+        Err (TypeError "Negation needs a number");
   
+    NotOp =>
+      if sameType typ BoolType then
+        Ok BoolType
+      else
+        Err (TypeError "NOT needs a boolean");
+  };
+
+// check numeric arithmetic
+let checkNumericBinary (left: Type) (right: Type): Result Type TypeError =
+  if sameType left NumberType && sameType right NumberType then
+    Ok NumberType
+  else 
+    Err (TypeError "Arithmetic needs two numbers");
+
+// check numeric comparison
+let checkNumericComparison (left: Type) (right: Type): Result Type TypeError =
+  if sameType left NumberType && sameType right NumberType then
+    Ok BoolType
+  else
+    Err (TypeError "Comparison needs two numbers");
+
+// check logical operator operands
+let checkLogicalBinary (left: Type) (right: Type): Result Type TypeError =
+  if sameType left BoolType && sameType right BoolType then
+    Ok BoolType
+  else 
+    Err (TypeError "Logical opeartors need booleans");
+
+// check primitive equality operands
+let checkEquality (left: Type) (right: Type): Result Type TypeError =
+  if sameType left right then
+    match left {
+      NumberType => Ok BoolType;
+      StringType => Ok BoolType;
+      BoolType => Ok BoolType;
+      NullType => Ok BoolType;
+
+      _ =>
+        Err (TypeError "Equality needs primitive types");
+    }
+  else
+    Err (TypeError "Equality needs matching types");
+
+// Check binary operator types
+let checkBinary (op: BinOp) (left: Type) (right: Type): Result Type TypeError =
+  match op {
+    AddOp =>
+      if sameType left NumberType && sameType right NumberType then
+        Ok NumberType
+      else if sameType left StringType && sameType right StringType then
+        Ok StringType
+      else
+        Err (TypeError "Invalid addition operands");
+
+    SubOp =>
+      checkNumericBinary left right;
+
+    MultOp =>
+      checkNumericBinary left right;
+
+    DivOp =>
+      checkNumericBinary left right;
+
+    ModOp =>
+      checkNumericBinary left right;
+
+    LessThanOp =>
+      checkNumericComparison left right;
+
+    LessThanEqOp =>
+      checkNumericComparison left right;
+
+    GreaterThanOp =>
+      checkNumericComparison left right;
+
+    GreaterThanEqOp =>
+      checkNumericComparison left right;
+
+    EqOp =>
+      checkEquality left right;
+
+    NotEqOp =>
+      checkEquality left right;
+
+    AndOp =>
+      checkLogicalBinary left right;
+
+    OrOp =>
+      checkLogicalBinary left right;
+  };
+
 let main: IO Unit =
     outputLnIO "Checker compiled successfully";
