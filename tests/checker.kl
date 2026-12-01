@@ -1,0 +1,143 @@
+// print test result
+let printTest (name: String) (passed: Bool): IO Unit =
+  if passed then
+    outputLnIO (str_concat name ": PASS")
+  else
+    outputLnIO (str_concat name ": FAIL");
+
+// check type equality
+let testTypeEquality: IO Unit =
+  printTest "3a: Type equality"
+    (sameType NumberType NumberType);
+
+// check different types
+let testDifferentTypes: IO Unit =
+  printTest "3a: Different types"
+    (sameType NumberType StringType == false);
+
+// check number literal
+let testNumberLiteral: IO Unit =
+  printTest "3b: Number literal"
+    (match checkExpr (NumberExpr 10.0) emptyEnv {
+      Ok NumberType => true;
+      _ => false;
+    });
+
+// check string literal
+let testStringLiteral: IO Unit =
+  printTest "3b: String literal"
+    (match checkExpr (StringExpr "hello") emptyEnv {
+      Ok StringType => true;
+      _ => false;
+    });
+
+// check boolean literal
+let testBooleanLiteral: IO Unit =
+  printTest "3b: Boolean literal"
+    (match checkExpr (BoolExpr true) emptyEnv {
+      Ok BoolType => true;
+      _ => false;
+    });
+
+// check addition
+let testAddition: IO Unit =
+  printTest "3c: Addition"
+    (match checkExpr
+      (BinExpr AddOp (NumberExpr 10.0) (NumberExpr 5.0))
+      emptyEnv {
+        Ok NumberType => true;
+        _ => false;
+    });
+
+// check comparison
+let testComparison: IO Unit =
+  printTest "3c: Comparison"
+    (match checkExpr
+      (BinExpr LessThanOp (NumberExpr 10.0) (NumberExpr 20.0))
+      emptyEnv {
+        Ok BoolType => true;
+        _ => false;
+    });
+
+// check function type
+let testFunction: IO Unit =
+  printTest "3d: Function"
+    (match checkExpr
+      (FnExpr
+        [Parameter "x" NumberType]
+        NumberType
+        (VarExpr "x"))
+      emptyEnv {
+        Ok (FuncType _ NumberType) => true;
+        _ => false;
+    });
+
+// check record type
+let testRecord: IO Unit =
+  printTest "3d: Record"
+    (match checkExpr
+      (RecordExpr [
+        RecordField "name" (StringExpr "Alice")
+      ])
+      emptyEnv {
+        Ok typ =>
+          sameType typ
+            (RecordType [TypeField "name" StringType]);
+
+        Err _ => false;
+    });
+
+// check valid declaration
+let testValidDeclaration: IO Unit =
+  printTest "3e: Valid declaration"
+    (match checkProgram (Program [
+      LetStmt "x" None (NumberExpr 10.0)
+    ]) {
+      Ok _ => true;
+      _ => false;
+    });
+
+// check valid assignment
+let testValidAssignment: IO Unit =
+  printTest "3e: Valid assignment"
+    (match checkProgram (Program [
+      LetStmt "x" None (NumberExpr 10.0),
+      ExprStmt (AssignExpr "x" (NumberExpr 20.0))
+    ]) {
+      Ok _ => true;
+      _ => false;
+    });
+
+// check type mismatch
+let testTypeMismatch: IO Unit =
+  printTest "3e: Type mismatch"
+    (match checkProgram (Program [
+      LetStmt "x" (Some NumberType) (StringExpr "hello")
+    ]) {
+      Err _ => true;
+      _ => false;
+    });
+
+// check duplicate declaration
+let testDuplicateDeclaration: IO Unit =
+  printTest "3e: Duplicate declaration"
+    (match checkProgram (Program [
+      LetStmt "x" None (NumberExpr 10.0),
+      LetStmt "x" None (NumberExpr 20.0)
+    ]) {
+      Err _ => true;
+      _ => false;
+    });
+
+// check invalid condition
+let testInvalidCondition: IO Unit =
+  printTest "3e: Invalid condition"
+    (match checkProgram (Program [
+      IfStmt
+        (NumberExpr 10.0)
+        (BlockStmt [])
+        None
+    ]) {
+      Err _ => true;
+      _ => false;
+    });

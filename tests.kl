@@ -1,0 +1,42 @@
+include "parser.kl";
+include "checker.kl";
+
+include "tests/parser.kl";
+include "tests/checker.kl";
+
+
+let testParsers: IO Unit = do (bindIO) {
+  testIdentifiers;
+  testNumbers;
+  testStrings;
+  testTrivia;
+
+  outputLnIO "----- Parser tests done -----"
+};
+
+let testChecker: IO Unit = do (bindIO) {
+  testTypeEquality;
+  testDifferentTypes;
+  testNumberLiteral;
+  testStringLiteral;
+  testBooleanLiteral;
+  testAddition;
+  testComparison;
+  testFunction;
+  testRecord;
+  testValidDeclaration;
+  testValidAssignment;
+  testTypeMismatch;
+  testDuplicateDeclaration;
+  testInvalidCondition;
+
+  outputLnIO "----- Checker tests done -----"
+};
+
+let main: IO Unit = do (bindIO) {
+  testParsers;
+  testChecker;
+  test_eval;
+
+  outputLnIO "----- Main tests done -----"
+};
