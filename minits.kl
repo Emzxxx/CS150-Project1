@@ -1,0 +1,70 @@
+include "syntax.kl";
+include "parser.kl";
+include "checker.kl";
+include "eval.kl";
+
+type Error = ParseErrorCase ParseError
+           | TypeErrorCase  TypeError
+           | EvalErrorCase  EvalError;
+
+letrec lookupInScope (name: String) (scope: [RuntimeBinding]): Option Location =
+  match scope {
+    [] => None;
+    RuntimeBinding n loc :: rest =>
+      if n == name then Some loc else lookupInScope name rest;
+  };
+  
+letrec lookupLoc (name: String) (scopes: [[RuntimeBinding]]): Option Location =
+  match scopes {
+    [] => None;
+    scope :: rest =>
+      match lookupInScope name scope {
+        Some loc => Some loc;
+        None => lookupLoc name rest;
+      };
+  };
+
+letrec lookupStoreEntries (target: Location) (entries: [StoreEntry]): Option Value =
+  match entries {
+    [] => None;
+    StoreEntry loc v :: rest =>
+      match loc {
+        Location lnum =>
+          match target {
+            Location tnum =>
+              if lnum == tnum then Some v
+              else lookupStoreEntries target rest;
+          };
+      };
+  };
+
+let lookupStore (loc: Location) (store: Store): Option Value =
+  match store {
+    Store entries => lookupStoreEntries loc entries;
+  };
+
+let getGlobal (exec: Execution) (name: String): Option Value =
+  match exec {
+    Execution env store =>
+      match env {
+        RuntimeEnv scopes =>
+          match lookupLoc name scopes {
+            None => None;
+            Some loc => lookupStore loc store
+          };
+      };
+  };
+
+let run (src: String): Result Execution Error =
+  match parse src {
+    Err pe => Err (ParseErrorCase pe);
+    Ok prog =>
+      match checkProgram prog {
+        Err te => Err (TypeErrorCase te);
+        Ok _ =>
+          match execProgram prog {
+            Err ee => Err (EvalErrorCase ee);
+            Ok exec => Ok exec;
+          };
+      };
+  };

@@ -61,3 +61,5 @@ type Stmt
 type Result a e
   = Ok a
   | Err e;
+
+type ParseError = ParseError String Int;
