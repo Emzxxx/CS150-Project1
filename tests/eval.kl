@@ -89,7 +89,7 @@ let testFreshWithGaps =
     Location id => id == 6;
   };
 
-let test_eval: IO Unit =
+let testEval: IO Unit =
   do (bindIO) {
     assert "Global lookup" testGlobalLookup;
     assert "Shadowing" testShadowing;
