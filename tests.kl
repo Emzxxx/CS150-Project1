@@ -1,8 +1,11 @@
 include "parser.kl";
 include "checker.kl";
+include "eval.kl";
+include "syntax.kl";
 
 include "tests/parser.kl";
 include "tests/checker.kl";
+include "tests/eval.kl";
 
 
 let testParsers: IO Unit = do (bindIO) {
@@ -36,9 +39,28 @@ let testChecker: IO Unit = do (bindIO) {
   outputLnIO "----- Checker tests done -----"
 };
 
+let testEval: IO Unit = do (bindIO) {
+  printEvalTest "4a: Global lookup" testGlobalLookup;
+  printEvalTest "4a: Shadowing" testShadowing;
+  printEvalTest "4a: Pop scope" testPopScope;
+  printEvalTest "4a: Store lookup" testStoreLookup;
+  printEvalTest "4a: Store update" testStoreUpdate;
+  printEvalTest "4a: Invalid update" testInvalidUpdate;
+  printEvalTest "4a: Fresh empty" testFreshEmpty;
+  printEvalTest "4a: Fresh after one" testFreshAfterOne;
+  printEvalTest "4a: Fresh with gaps" testFreshWithGaps;
+
+  outputLnIO "----- Eval tests done -----"
+};
+
 let main: IO Unit = do (bindIO) {
   testParsers;
   testChecker;
+<<<<<<< HEAD
   
+=======
+  testEval;
+
+>>>>>>> 1763c79 (fix: fixed include cycle)
   outputLnIO "----- Main tests done -----"
 };

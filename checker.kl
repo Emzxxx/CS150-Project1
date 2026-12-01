@@ -1,5 +1,3 @@
-include "syntax.kl";
-
 type Binding = Binding String Type;
 
 type TypeEnv 

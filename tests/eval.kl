@@ -1,6 +1,12 @@
-include "eval.kl";
 
-// Test 1: Global scope lookup
+// print eval test result
+let printEvalTest (name: String) (passed: Bool): IO Unit =
+  if passed then
+    outputLnIO (str_concat name ": PASS")
+  else
+    outputLnIO (str_concat name ": FAIL");
+
+// check global scope lookup
 let testGlobalLookup =
   match insertLocation "x" (Location 0) emptyRuntimeEnv {
     Ok env =>
@@ -11,7 +17,7 @@ let testGlobalLookup =
     Err _ => false;
   };
 
-// Test 2: Shadowing
+// check shadowing
 let testShadowing =
   match insertLocation "x" (Location 0) emptyRuntimeEnv {
     Ok outer =>
@@ -26,7 +32,7 @@ let testShadowing =
     Err _ => false;
   };
 
-// Test 3: Popping restores the outer binding
+// check scope restoration
 let testPopScope =
   match insertLocation "x" (Location 0) emptyRuntimeEnv {
     Ok outer =>
@@ -41,16 +47,18 @@ let testPopScope =
     Err _ => false;
   };
 
-// Test 4: Store lookup
+// check store lookup
 let testStoreLookup =
-  match lookupStore (Location 0) (insertStore (Location 0) (NumberValue 42.0) emptyStore) {
+  match lookupStore (Location 0)
+    (insertStore (Location 0) (NumberValue 42.0) emptyStore) {
     Some (NumberValue n) => n == 42.0;
     _ => false;
   };
 
-// Test 5: Store update
+// check store update
 let testStoreUpdate =
-  match updateStore (Location 0) (NumberValue 99.0) (insertStore (Location 0) (NumberValue 42.0) emptyStore) {
+  match updateStore (Location 0) (NumberValue 99.0)
+    (insertStore (Location 0) (NumberValue 42.0) emptyStore) {
     Ok updated =>
       match lookupStore (Location 0) updated {
         Some (NumberValue n) => n == 99.0;
@@ -59,26 +67,27 @@ let testStoreUpdate =
     Err _ => false;
   };
 
-// Test 6: Invalid location update
+// check invalid location update
 let testInvalidUpdate =
   match updateStore (Location 5) (NumberValue 99.0) emptyStore {
     Err _ => true;
     Ok _ => false;
   };
 
-// Test 7: Empty store
+// check fresh empty location
 let testFreshEmpty =
   match freshLocation emptyStore {
     Location id => id == 0;
   };
 
-// Test 8: Fresh location after an existing allocation
+// check fresh location after allocation
 let testFreshAfterOne =
-  match freshLocation (insertStore (Location 0) (NumberValue 10.0) emptyStore) {
+  match freshLocation
+    (insertStore (Location 0) (NumberValue 10.0) emptyStore) {
     Location id => id == 1;
   };
 
-// Test 9: Fresh location with gaps
+// check fresh location with gaps
 let testFreshWithGaps =
   let store =
     insertStore (Location 5) (NumberValue 50.0)
@@ -87,22 +96,4 @@ let testFreshWithGaps =
   in
   match freshLocation store {
     Location id => id == 6;
-  };
-
-let testEval: IO Unit =
-  do (bindIO) {
-    assert "Global lookup" testGlobalLookup;
-    assert "Shadowing" testShadowing;
-    assert "Pop scope" testPopScope;
-
-    assert "Store lookup" testStoreLookup;
-    assert "Store update" testStoreUpdate;
-    assert "Invalid update" testInvalidUpdate;
-
-    assert "Fresh empty" testFreshEmpty;
-    assert "Fresh after one" testFreshAfterOne;
-    assert "Fresh with gaps" testFreshWithGaps;
-
-    outputLnIO "All eval 4a tests passed";
-    outputLnIO "----- Parser tests done -----"
   };

@@ -1,5 +1,3 @@
-include "syntax.kl";
-
 # Type Definitions
 
 // Memory locations
