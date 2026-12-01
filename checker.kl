@@ -321,10 +321,82 @@ let checkBinary (op: BinOp) (left: Type) (right: Type): Result Type TypeError =
       checkLogicalBinary left right;
   };
 
+// 3d
+
+// extract parameter types
+letrec parameterTypes (params: [Parameter]): [Type] = 
+  match params {
+    [] =>
+      [];
+
+    Parameter _ typ :: rest =>
+      typ :: parameterTypes rest;
+  };
+
+letrec insertParameters (params: [Parameter]) (env: TypeEnv): Result TypeEnv TypeError =
+  match params {
+    [] =>
+      Ok env;
+
+    Parameter name typ :: rest =>
+      bindResult (validateType typ) (fn _ =>
+        bindResult (insertType name typ env) (fn nextEnv =>
+          insertParameters rest nextEnv));
+  };
+
+// check duplicate record fields
+letrec validateRecordFields (fields: [RecordField]) (seen: [String]): Result Unit TypeError =
+  match fields {
+    [] =>
+      Ok unit;
+
+    RecordField name _ :: rest =>
+      if containsName name seen then
+        Err (TypeError "Duplicate record field")
+      else 
+        validateRecordFields rest (name :: seen);
+  };
+
+
+
 // 3b
 
 // check expr type
-letrec checkExpr (expr: Expr) (env: TypeEnv): Result Type TypeError =
+letrec checkExpr (expr: Expr) (env: TypeEnv): Result Type TypeError = 
+  letrec checkArguments (args: [Expr]) (exp: [Type]) (env: TypeEnv): Result Unit TypeError =
+    match args {
+      [] =>
+        match exp {
+          [] => Ok unit;
+          _ => Err(TypeError "Too few args");
+        };
+
+      arg :: argsRest =>
+        match exp {
+          [] =>
+            Err (TypeError "Too many args");
+
+          typ :: typesRest =>
+            bindResult (checkExpr arg env) (fn actual =>
+              if sameType actual typ then
+                checkArguments argsRest typesRest env
+              else
+                Err (TypeError "Arg type mismatch"));
+        };
+    }
+  in 
+  // check record field types
+  letrec checkRecordFields (fields: [RecordField]) (env: TypeEnv): Result [TypeField] TypeError =
+    match fields {
+      [] =>
+        Ok [];
+
+      RecordField name expr :: rest =>
+        bindResult (checkExpr expr env) (fn typ =>
+          bindResult (checkRecordFields rest env) (fn remaining =>
+            Ok (TypeField name typ :: remaining)));
+    }
+  in
   match expr {
     NumberExpr _ =>
       Ok NumberType;
@@ -357,9 +429,9 @@ letrec checkExpr (expr: Expr) (env: TypeEnv): Result Type TypeError =
               Err (TypeError "Assignment typ mismatch"));
         None =>
           Err (TypeError "Assignment to unbound var");
-
+   
       };
-
+      
     UnaryExpr op operand =>
       bindResult (checkExpr operand env) (fn typ =>
         checkUnary op typ);
@@ -368,6 +440,144 @@ letrec checkExpr (expr: Expr) (env: TypeEnv): Result Type TypeError =
       bindResult (checkExpr left env) (fn leftType =>
         bindResult (checkExpr right env) (fn rightType =>
           checkBinary op leftType rightType));
-    _ =>
-      Err (TypeError "Unsupported");
+
+    FnExpr params returnType body =>
+      bindResult (validateType returnType) (fn _ =>
+        bindResult (insertParameters params (pushScope env)) (fn funcEnv =>
+          bindResult (checkExpr body funcEnv) (fn bodyType =>
+            if sameType bodyType returnType then
+              Ok (FuncType params returnType)
+            else
+              Err (TypeError "Function return type mismatch"))));
+
+    AppExpr func args =>
+      bindResult (checkExpr func env) (fn functionType =>
+        match functionType {
+          FuncType params returnType =>
+            if listLength args == listLength params then
+              bindResult (checkArguments args (parameterTypes params) env) (fn _ =>
+                Ok returnType)
+            else 
+              Err (TypeError "Argument number incorrect");
+
+          _ =>
+            Err (TypeError "Calling a non-function");
+        });
+
+    RecordExpr fields =>
+      bindResult (validateRecordFields fields []) (fn _ =>
+        bindResult (checkRecordFields fields env) (fn types =>
+          Ok (RecordType types)));
+
+    FieldExpr record name =>
+      bindResult (checkExpr record env) (fn recordType =>
+        match recordType {
+          RecordType fields =>
+            match findTypeField name fields {
+              Some typ =>
+                Ok typ;
+
+              None =>
+                Err (TypeError "Record field does not exist");
+            };
+
+        _ =>
+          Err (TypeError "Field access needs a record");
+        });
   };
+
+// 3e
+
+// check a var's declared type
+let declarationType (anno: Option Type) (actual: Type): Result Type TypeError =
+  match anno {
+    None =>
+      Ok actual;
+
+    Some expected =>
+      bindResult (validateType expected) (fn _ =>
+        if sameType expected actual then
+          Ok expected
+        else
+          Err (TypeError "Declaration type mismatch"));
+  };
+
+// checks a statement
+letrec checkStmt (stmt: Stmt) (env: TypeEnv): Result TypeEnv TypeError =
+  // checks statements sequentially
+  letrec checkStmts (stmts: [Stmt]) (currentEnv: TypeEnv): Result TypeEnv TypeError =
+    match stmts {
+      [] =>
+        Ok currentEnv;
+
+      first :: rest =>
+        bindResult (checkStmt first currentEnv) (fn nextEnv =>
+          checkStmts rest nextEnv);
+        }
+    in
+    match stmt {
+      LetStmt name annotation initializer =>
+        bindResult (checkExpr initializer env) (fn actual =>
+          bindResult (declarationType annotation actual) (fn typ =>
+            insertType name typ env));
+
+      ExprStmt expr =>
+        bindResult (checkExpr expr env) (fn _ =>
+          Ok env);
+
+      BlockStmt statements =>
+        bindResult (checkStmts statements (pushScope env)) (fn _ =>
+          Ok env);
+
+      IfStmt condition thenBranch elseBranch =>
+        bindResult (checkExpr condition env) (fn condType =>
+          if sameType condType BoolType then
+            bindResult (checkStmt thenBranch env) (fn _ =>
+              match elseBranch {
+                None =>
+                  Ok env;
+
+                Some other =>
+                  bindResult (checkStmt other env) (fn _ =>
+                    Ok env);
+              })
+          else
+            Err (TypeError "If condition must be boolean"));
+
+      WhileStmt condition body =>
+        bindResult (checkExpr condition env) (fn condType =>
+          if sameType condType BoolType then
+            bindResult (checkStmt body env) (fn _ =>
+              Ok env)
+          else
+            Err (TypeError "While condition must be boolean"));
+    };
+  
+// checks a complete program
+letrec checkProgramStmts (stmts: [Stmt]) (env: TypeEnv): Result TypeEnv TypeError =
+  match stmts {
+    [] =>
+      Ok env;
+
+    first :: rest =>
+      bindResult (checkStmt first env) (fn nextEnv =>
+        checkProgramStmts rest nextEnv);
+  };
+
+// checks all program statements
+let checkProgram (program: Program): Result Unit TypeError =
+  match program {
+    Program stmts =>
+      bindResult (checkProgramStmts stmts emptyEnv) (fn _ =>
+        Ok unit);
+  };
+
+// test basic expression type checking
+let main: IO Unit =
+    match checkExpr (NumberExpr 10.0) emptyEnv {
+        Ok NumberType =>
+            outputLnIO "Test passed";
+
+        _ =>
+            outputLnIO "Test failed";
+    };
