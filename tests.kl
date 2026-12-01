@@ -35,6 +35,7 @@ let testChecker: IO Unit = do (bindIO) {
 
 let main: IO Unit = do (bindIO) {
   testParsers;
+  testChecker;
   test_eval;
 
   outputLnIO "----- Main tests done -----"
