@@ -12,6 +12,7 @@ let testParsers: IO Unit = do (bindIO) {
 
 let main: IO Unit = do (bindIO) {
   testParsers;
+  test_eval;
 
   outputLnIO "----- Main tests done -----"
 };
