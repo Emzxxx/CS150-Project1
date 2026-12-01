@@ -80,8 +80,11 @@ let testRecord: IO Unit =
         RecordField "name" (StringExpr "Alice")
       ])
       emptyEnv {
-        Ok (RecordType [TypeField "name" StringType]) => true;
-        _ => false;
+        Ok typ =>
+          sameType typ
+            (RecordType [TypeField "name" StringType]);
+
+        Err _ => false;
     });
 
 // check valid declaration
