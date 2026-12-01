@@ -10,6 +10,9 @@ let testParsers: IO Unit = do (bindIO) {
   testNumbers;
   testStrings;
   testTrivia;
+  testOperators;
+  testArithmeticGrammar;
+  testProgramGrammar;
 
   outputLnIO "----- Parser tests done -----"
 };

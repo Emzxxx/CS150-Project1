@@ -1,5 +1,19 @@
+include "syntax.kl";
 include "parser/utils.kl";
 include "parser/trivia.kl";
 include "parser/identifiers.kl";
 include "parser/numbers.kl";
 include "parser/strings.kl";
+include "parser/operators.kl";
+include "parser/grammar.kl";
+
+
+# Public interface for the parser.
+
+type alias ParseError = { pos: Int, msg: String };
+
+let parse (source: String): Result Program ParseError =
+  match runParser parseProgram source {
+    Parsed program _ => Ok program;
+    Failed rest message => Err { pos = str_len source - str_len rest, msg = message };
+  };
