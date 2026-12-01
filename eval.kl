@@ -1,0 +1,188 @@
+include "syntax.kl";
+
+# Type Definitions
+
+// Memory locations
+type Location = Location Int;
+
+// Runtime environment bindings
+type RuntimeBinding = RuntimeBinding String Location;
+
+// Runtime environment: stack of scopes
+type RuntimeEnv
+  = RuntimeEnv [[RuntimeBinding]];
+
+// Function closures
+type Closure
+  = Closure [String] Expr RuntimeEnv;
+
+// Runtime values
+type Value
+  = NumberValue Float
+  | BoolValue Bool
+  | StringValue String
+  | NullValue
+  | RecordValue [RecordValueField]
+  | ClosureValue Closure;
+
+// Record fields at runtime
+type RecordValueField
+  = RecordValueField String Value;
+
+// Store entries
+type StoreEntry
+  = StoreEntry Location Value;
+
+// Runtime store
+type Store
+  = Store [StoreEntry];
+
+type EvalError
+  = EvalError String;
+
+# 4a
+let emptyRuntimeEnv: RuntimeEnv =
+  RuntimeEnv [[]];
+
+let emptyStore: Store =
+  Store [];
+
+// Enter a new scope by adding to the runtime environment
+let pushRuntimeScope (env: RuntimeEnv): RuntimeEnv =
+  match env {
+    RuntimeEnv scopes =>
+      RuntimeEnv ([] :: scopes);
+  };
+
+
+// Exit a new scope by popping from the runtime environment
+let popRuntimeScope (env: RuntimeEnv): RuntimeEnv =
+  match env {
+    RuntimeEnv scopes =>
+      match scopes {
+        [] => env;
+        _ :: rest => RuntimeEnv rest;
+      };
+  };
+
+letrec lookupLocalLocation (name: String) (scope: [RuntimeBinding]): Option Location =
+  match scope {
+    [] => None;
+
+    RuntimeBinding key location :: rest =>
+      if key == name then
+        Some location
+      else
+        lookupLocalLocation name rest;
+  };
+
+letrec lookupRuntimeScopes (name: String) (scopes: [[RuntimeBinding]]): Option Location =
+  match scopes {
+    [] => None;
+
+    scope :: rest =>
+      match lookupLocalLocation name scope {
+        Some location => Some location;
+        None => lookupRuntimeScopes name rest;
+      };
+  };
+
+let lookupLocation (name: String) (env: RuntimeEnv): Option Location =
+  match env {
+    RuntimeEnv scopes =>
+      lookupRuntimeScopes name scopes;
+  };
+
+let insertLocation (name: String) (location: Location) (env: RuntimeEnv): Result RuntimeEnv EvalError =
+  match env {
+    RuntimeEnv scopes =>
+      match scopes {
+        [] =>
+          Err (EvalError "No scope");
+
+        scope :: rest =>
+          match lookupLocalLocation name scope {
+            Some _ =>
+              Err (EvalError "Duplicate");
+
+            None =>
+              Ok (RuntimeEnv ((RuntimeBinding name location :: scope) :: rest));
+          };
+      };
+  };
+
+letrec lookupStoreEntries (location: Location) (entries: [StoreEntry]): Option Value =
+  match entries {
+    [] =>
+      None;
+
+    StoreEntry key value :: rest =>
+      if key == location then
+        Some value
+      else
+        lookupStoreEntries location rest;
+  };
+
+let lookupStore (location: Location) (store: Store): Option Value =
+  match store {
+    Store entries =>
+      lookupStoreEntries location entries;
+  };
+
+# specifically for a fresh location, NOT for assignment
+let insertStore (location: Location) (value: Value) (store: Store): Store =
+  match store {
+    Store entries =>
+      Store (StoreEntry location value :: entries);
+  };
+
+letrec updateStoreEntries (location: Location) (value: Value) (entries: [StoreEntry]): Result [StoreEntry] EvalError =
+  match entries {
+    [] =>
+      Err (EvalError "Invalid location");
+
+    StoreEntry key oldValue :: rest =>
+      if key == location then
+        Ok (StoreEntry key value :: rest)
+      else
+        match updateStoreEntries location value rest {
+          Ok updated =>
+            Ok (StoreEntry key oldValue :: updated);
+
+          Err error =>
+            Err error;
+        };
+  };
+
+let updateStore (location: Location) (value: Value) (store: Store): Result Store EvalError =
+  match store {
+    Store entries =>
+      match updateStoreEntries location value entries {
+        Ok updated =>
+          Ok (Store updated);
+
+        Err error =>
+          Err error;
+      };
+  };
+
+  letrec maxLocation (entries: [StoreEntry]) (currentMax: Int): Int =
+  match entries {
+    [] =>
+      currentMax;
+
+    StoreEntry (Location id) _ :: rest =>
+      if id > currentMax then
+        maxLocation rest id
+      else
+        maxLocation rest currentMax;
+  };
+
+let freshLocation (store: Store): Location =
+  match store {
+    Store entries =>
+      Location (maxLocation entries (-1) + 1);
+  };
+  
+# let main: IO Unit =
+#     outputLnIO "Eval.kl compiled successfully";
